@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stackrox/harness-openshell/internal/agent"
 	"github.com/stackrox/harness-openshell/internal/gateway"
 )
 
@@ -262,5 +263,44 @@ providers:
 	_, err := resolveHarness(dir, "research", "")
 	if err == nil {
 		t.Fatal("expected error for --agent research when file doesn't exist, should not fall back to embedded")
+	}
+}
+
+func TestUpLocal_InlineContentPayloadPathSurvivesRename(t *testing.T) {
+	dir := setupTestAgent(t)
+
+	var uploadsSrcValid bool
+	gw := &mockGW{
+		providerList: []string{"github"},
+		providers:    map[string]bool{"github": true},
+		onSandboxCreate: func(opts gateway.SandboxCreateOpts) error {
+			for _, u := range opts.Uploads {
+				if _, err := os.Stat(u.Src); err != nil {
+					return fmt.Errorf("upload Src %q not accessible at create time: %w", u.Src, err)
+				}
+			}
+			uploadsSrcValid = true
+			return nil
+		},
+	}
+
+	harness := &agent.Harness{
+		Payloads: []agent.PayloadEntry{
+			{SandboxPath: "/sandbox/.config/opencode/config.json", Content: `{"model": "test"}`},
+		},
+	}
+
+	err := upLocal(upLocalOpts{
+		harnessDir: dir,
+		gw:         gw,
+		agentPath:  filepath.Join(dir, "agents", "default.yaml"),
+		noTTY:      true,
+		harness:    harness,
+	})
+	if err != nil {
+		t.Fatalf("upLocal: %v", err)
+	}
+	if !uploadsSrcValid {
+		t.Fatal("SandboxCreate was not called or upload paths were not validated")
 	}
 }

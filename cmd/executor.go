@@ -100,10 +100,17 @@ func upLocal(opts upLocalOpts) error {
 		return fmt.Errorf("rendering payload: %w", err)
 	}
 
-	// Resolve payload entries into upload pairs
+	// Resolve payload entries into upload pairs. Inline content payloads are
+	// written to a separate temp dir because createSandbox renames payloadDir,
+	// which would invalidate paths inside it.
 	var extraUploads []gateway.Upload
 	if opts.harness != nil && len(opts.harness.Payloads) > 0 {
-		resolved, err := agent.ResolvePayloads(opts.harness.Payloads, opts.harnessDir, payloadDir)
+		contentDir, err := os.MkdirTemp("", "harness-content-")
+		if err != nil {
+			return fmt.Errorf("creating content dir: %w", err)
+		}
+		defer os.RemoveAll(contentDir)
+		resolved, err := agent.ResolvePayloads(opts.harness.Payloads, opts.harnessDir, contentDir)
 		if err != nil {
 			return fmt.Errorf("resolving payloads: %w", err)
 		}
